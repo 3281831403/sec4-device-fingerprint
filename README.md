@@ -28,6 +28,40 @@
 
 公开测试覆盖解析、稳定集合、相似度、漂移判定与批量独立性。完整契约另由独立测试验证。
 
+## 判定模块说明（engine/devfp/fp.py）
+
+### 判定流程
+
+1. **归一化**：信号名与文本值去首尾空白并转小写，因此大小写/空白差异不再制造"新设备"。
+2. **加权相似度 `compare`**：以策略 `weights` 为准（信号记录自带权重仅作回退），命中信号的权重和 / 全部信号的权重和；任一侧缺失的信号只计入分母。
+3. **稳定信号漂移 `_stable_drift`**：单独对 `stable` 集合计算加权漂移比例。漂移严格超过 `drift_limit` 时（带 1e-9 浮点容差，恰等上限视为允许），无论总分多高都判 `new_device` 并产生 `stable_drift_exceeded` 告警——漂移超限必然告警。
+4. **分档**：相似度 ≥ `same_threshold` 为 `same_device`；≥ `suspect_threshold` 为 `suspect`；否则 `new_device`。不变量：稳定信号无漂移时绝不会判 `new_device`（最低降为 `suspect`，交由增强认证处理，而不是风控误报）。
+5. **独立认证约束 `require_auth`**：`same_device` 若要求认证而呈现记录没有顶层 `auth`，降级为 `suspect` 并产生 `authentication_required` 告警。认证只读取记录顶层字段，指纹自身无法填充。
+6. **变更历史 `record_change` / `changes`**：仅当指纹实际变化时，向存储的 `history` 列表追加带时间戳、判定结果与告警的快照（深拷贝归一化值，调用方后续改数据不影响历史）。
+7. **批量 `fp_batch`**：每个请求独立调用 `evaluate`，请求间不共享任何状态；传入 `store` 时自动写变更历史。
+
+### 公开 API
+
+| 函数 | 用途 |
+| --- | --- |
+| `parse_signals` | 归一化信号名/值/权重，非法或负权重归零 |
+| `stable_signals` | 返回 `stable=True` 的稳定子集 |
+| `compare(a, b, policy)` | 加权相似度，0.0–1.0 |
+| `check_drift(score, policy)` | 相似度是否在漂移预算内（0 分永远拒绝） |
+| `evaluate(known, presented, policy)` | 完整判定：verdict + 分数/漂移/逐信号明细/告警/理由，可直接落审计 |
+| `decide(...)` | 仅返回 `same_device` / `suspect` / `new_device` |
+| `fingerprint_changed` | 两份指纹是否存在实际差异 |
+| `record_change(store, subject, fp, now, ...)` | 追加并返回一条变更历史 |
+| `changes(store)` | 读取变更历史 |
+| `fp_batch(requests, policy, *, store=None, now=None)` | 批量独立判定，可选写历史 |
+| `validate_policy` | 策略校验（权重、稳定集合、阈值区间与次序、require_auth 类型） |
+
+### 典型语义
+
+- 浏览器小版本升级只影响易变信号 → 稳定漂移为 0 → 最多 `suspect`（触发增强认证），不再误报新设备。
+- canvas/OS 等稳定信号被篡改且漂移超 `drift_limit` → 强制 `new_device` + 告警。
+- 指纹完全一致但无独立认证 → 不得 `same_device`，指纹不单独承担认证。
+
 ## 字段表
 
 | 字段 | 取值 |

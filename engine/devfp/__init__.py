@@ -1,12 +1,18 @@
 """Device fingerprint engine."""
 
 from .fp import (
+    ALERT_AUTH_REQUIRED,
+    ALERT_DRIFT_EXCEEDED,
+    NEW_DEVICE,
     SAME_DEVICE,
     SUSPECT,
-    NEW_DEVICE,
+    VERDICTS,
+    changes,
     check_drift,
     compare,
     decide,
+    evaluate,
+    fingerprint_changed,
     fp_batch,
     parse_signals,
     record_change,
@@ -15,12 +21,18 @@ from .fp import (
 )
 
 __all__ = [
+    "ALERT_AUTH_REQUIRED",
+    "ALERT_DRIFT_EXCEEDED",
     "SAME_DEVICE",
     "SUSPECT",
     "NEW_DEVICE",
+    "VERDICTS",
+    "changes",
     "check_drift",
     "compare",
     "decide",
+    "evaluate",
+    "fingerprint_changed",
     "fp_batch",
     "parse_signals",
     "record_change",
